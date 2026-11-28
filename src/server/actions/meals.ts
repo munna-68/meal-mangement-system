@@ -132,7 +132,7 @@ export async function setSehri(input: {
 const guestSchema = z.object({
   memberId: z.string().min(1),
   date: z.string().refine(isValidDateKey, "Invalid date"),
-  type: z.enum(["GUEST_FULL", "GUEST_HALF"]),
+  type: z.enum(["GUEST_FULL", "GUEST_HALF", "GUEST_HALF_DAY"]),
   count: z.coerce.number().int().min(0).max(20),
 });
 
@@ -151,7 +151,12 @@ export async function setGuestMeal(input: z.infer<typeof guestSchema>): Promise<
   try {
     const names = await getMemberNames([memberId]);
     const memberName = names.get(memberId) ?? memberId;
-    const label = type === "GUEST_FULL" ? "full" : "half";
+    const label =
+      type === "GUEST_FULL"
+        ? "full"
+        : type === "GUEST_HALF_DAY"
+          ? "half-day"
+          : "half-night";
 
     await db.transaction(async (tx) => {
       // The row is always written, including for zero. Once guest counts carry

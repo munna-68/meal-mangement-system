@@ -136,7 +136,7 @@ export function RoomCard({
             ) : null}
 
             <div className="flex items-center gap-2">
-              <GuestBadge full={member.guestFull} half={member.guestHalf} />
+              <GuestBadge full={member.guestFull} half={member.guestHalfNight + member.guestHalfDay} />
               <Button
                 size="sm"
                 variant="outline"

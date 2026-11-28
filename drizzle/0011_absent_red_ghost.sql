@@ -1,0 +1,1 @@
+ALTER TYPE "public"."guest_meal_type" ADD VALUE 'GUEST_HALF_DAY';

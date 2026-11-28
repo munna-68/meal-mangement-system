@@ -3349,6 +3349,30 @@ section("Guest meals carry forward when the mess asks them to");
     check("the room card agrees", rooms[0].guestFullCount, 2);
     check("the board agrees", states.get("m1")!.guestFullCount, 2);
   }
+
+  // Half-day guests bill exactly like half-night ones, carry on their own, and
+  // are reported separately so the slip can put them under দুপুর.
+  {
+    const guests: GuestMealData[] = [
+      { memberId: "m1", date: "2025-03-01", type: "GUEST_HALF", count: 1 },
+      { memberId: "m1", date: "2025-03-01", type: "GUEST_HALF_DAY", count: 2 },
+      { memberId: "m1", date: "2025-03-03", type: "GUEST_HALF", count: 0 },
+    ];
+    const sticky = "2025-03-01";
+    const read = (date: string) => guestCountsOn(guests, "m1", date, sticky);
+    check("half counts both slots", [read("2025-03-02").half, read("2025-03-02").halfDay], [3, 2]);
+    check("clearing night keeps day", [read("2025-03-03").half, read("2025-03-03").halfDay], [2, 2]);
+    const day = computeDayTotals({
+      date: "2025-03-02", members: HOST, changes: FULL, guestMeals: guests,
+      extras: [], rateCard: RATE_CARD, today: "2025-03-31", stickyGuestMealsFrom: sticky,
+    });
+    check("half-day guests bill at the guest half rate", day.guestHalfAmount, 3 * RATE_CARD.guestHalfRate);
+    const rooms = roomBreakdownForDay({
+      date: "2025-03-02", members: HOST, rooms: ROOMS, changes: FULL,
+      guestMeals: guests, today: "2025-03-31", stickyGuestMealsFrom: sticky,
+    });
+    check("room row splits half guests by slot", [rooms[0].guestHalfCount, rooms[0].guestHalfDayCount], [3, 2]);
+  }
 }
 
 // ---------------------------------------------------------------------------

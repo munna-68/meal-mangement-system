@@ -36,7 +36,16 @@ export interface BoardMember {
   status: MealStatus;
   sehri: boolean;
   guestFull: number;
-  guestHalf: number;
+  /** Half guests eating at night. */
+  guestHalfNight: number;
+  /** Half guests eating at noon. */
+  guestHalfDay: number;
+}
+
+interface GuestPick {
+  full: number;
+  halfNight: number;
+  halfDay: number;
 }
 
 export interface BoardRoom {
@@ -51,7 +60,7 @@ export interface BoardRoom {
 type Patch =
   | { kind: "status"; memberId: string; status: MealStatus }
   | { kind: "sehri"; memberId: string; sehri: boolean }
-  | { kind: "guest"; memberId: string; guestFull: number; guestHalf: number }
+  | { kind: "guest"; memberId: string; guests: GuestPick }
   | { kind: "roomStatus"; roomId: string; status: MealStatus }
   | { kind: "allStatus"; status: MealStatus };
 
@@ -78,8 +87,9 @@ function applyPatch(rooms: BoardRoom[], patch: Patch): BoardRoom[] {
           member.id === patch.memberId
             ? {
                 ...member,
-                guestFull: patch.guestFull,
-                guestHalf: patch.guestHalf,
+                guestFull: patch.guests.full,
+                guestHalfNight: patch.guests.halfNight,
+                guestHalfDay: patch.guests.halfDay,
               }
             : member,
         ),
@@ -158,12 +168,18 @@ export function MealBoard({
     );
   }
 
-  function onGuest(member: BoardMember, guestFull: number, guestHalf: number) {
-    run({ kind: "guest", memberId: member.id, guestFull, guestHalf }, async () => {
-      const results = await Promise.all([
-        setGuestMeal({ memberId: member.id, date, type: "GUEST_FULL", count: guestFull }),
-        setGuestMeal({ memberId: member.id, date, type: "GUEST_HALF", count: guestHalf }),
-      ]);
+  function onGuest(member: BoardMember, guests: GuestPick) {
+    run({ kind: "guest", memberId: member.id, guests }, async () => {
+      // Only the types that changed are written, so an untouched type keeps
+      // carrying forward from wherever it was last set.
+      const writes = [];
+      if (guests.full !== member.guestFull)
+        writes.push(setGuestMeal({ memberId: member.id, date, type: "GUEST_FULL", count: guests.full }));
+      if (guests.halfNight !== member.guestHalfNight)
+        writes.push(setGuestMeal({ memberId: member.id, date, type: "GUEST_HALF", count: guests.halfNight }));
+      if (guests.halfDay !== member.guestHalfDay)
+        writes.push(setGuestMeal({ memberId: member.id, date, type: "GUEST_HALF_DAY", count: guests.halfDay }));
+      const results = await Promise.all(writes);
       return results.find((r) => !r.ok) ?? { ok: true };
     });
   }
@@ -208,8 +224,8 @@ export function MealBoard({
           key={guestTarget.id}
           member={guestTarget}
           onClose={() => setGuestTarget(null)}
-          onSave={(member, full, half) => {
-            onGuest(member, full, half);
+          onSave={(member, guests) => {
+            onGuest(member, guests);
             setGuestTarget(null);
           }}
         />
@@ -234,10 +250,11 @@ function GuestDialog({
 }: {
   member: BoardMember;
   onClose: () => void;
-  onSave: (member: BoardMember, guestFull: number, guestHalf: number) => void;
+  onSave: (member: BoardMember, guests: GuestPick) => void;
 }) {
   const [full, setFull] = useState(member.guestFull);
-  const [half, setHalf] = useState(member.guestHalf);
+  const [halfNight, setHalfNight] = useState(member.guestHalfNight);
+  const [halfDay, setHalfDay] = useState(member.guestHalfDay);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -258,18 +275,27 @@ function GuestDialog({
             rateHint="priced at the guest full rate"
           />
           <Counter
-            label="Guest Half meal"
-            value={half}
-            onChange={setHalf}
+            label="Guest Half — night (রাত)"
+            value={halfNight}
+            onChange={setHalfNight}
             rateHint="priced at the guest half rate"
           />
+          <Counter
+            label="Guest Half — day (দুপুর)"
+            value={halfDay}
+            onChange={setHalfDay}
+            rateHint="priced at the guest half rate"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Guests carry forward to the next days until you change them.
+          </p>
         </div>
 
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="outline">Cancel</Button>
           </DialogClose>
-          <Button onClick={() => onSave(member, full, half)}>Save guest meals</Button>
+          <Button onClick={() => onSave(member, { full, halfNight, halfDay })}>Save guest meals</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

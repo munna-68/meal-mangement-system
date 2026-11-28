@@ -27,6 +27,7 @@ export const mealStatusEnum = pgEnum("meal_status", [
 export const guestMealTypeEnum = pgEnum("guest_meal_type", [
   "GUEST_FULL",
   "GUEST_HALF",
+  "GUEST_HALF_DAY",
 ]);
 
 export const extraCategoryEnum = pgEnum("extra_category", [

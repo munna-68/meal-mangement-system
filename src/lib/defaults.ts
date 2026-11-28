@@ -41,7 +41,7 @@ export const MEAL_STATUS_VALUES = [
   "OFF",
 ] as const;
 
-export const GUEST_MEAL_TYPE_VALUES = ["GUEST_FULL", "GUEST_HALF"] as const;
+export const GUEST_MEAL_TYPE_VALUES = ["GUEST_FULL", "GUEST_HALF", "GUEST_HALF_DAY"] as const;
 
 export const EXTRA_CATEGORY_VALUES = [
   "RECURRING_DAILY",

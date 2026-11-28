@@ -25,6 +25,30 @@ export interface BazarSlipProps {
 
 const bn = toBengaliDigits;
 
+/** Guests eating at night: full guests plus half-night guests. */
+function nightGuests(
+  row: Pick<RoomDayRow, "guestFullCount" | "guestHalfCount" | "guestHalfDayCount">,
+) {
+  return row.guestFullCount + row.guestHalfCount - row.guestHalfDayCount;
+}
+
+/** Guests eating at noon: full guests plus half-day guests. */
+function noonGuests(row: Pick<RoomDayRow, "guestFullCount" | "guestHalfDayCount">) {
+  return row.guestFullCount + row.guestHalfDayCount;
+}
+
+/** A meal count with the guests noted in red pen, e.g. "১+২G". */
+function MealCell({ members, guests }: { members: number; guests: number }) {
+  return (
+    <td className={styles.mealCount}>
+      {bn(members)}
+      {guests > 0 ? (
+        <span className={styles.guestMark}>+{bn(guests)}G</span>
+      ) : null}
+    </td>
+  );
+}
+
 /**
  * The daily bazar slip, laid out to match the mess's paper form: the room grid
  * on the left (রাত / দুপুর per room, guests noted as "২+১") and the money box on
@@ -51,12 +75,12 @@ export function BazarSlip({
 
   const showSehri = ramadanMode && totals.sehriCount > 0;
   const rate = totals.rateCard;
-  const grandGuestFull = rooms.reduce(
-    (total, room) => total + room.guestFullCount,
+  const grandNightGuests = rooms.reduce(
+    (total, room) => total + nightGuests(room),
     0,
   );
-  const grandGuestHalf = rooms.reduce(
-    (total, room) => total + room.guestHalfCount,
+  const grandNoonGuests = rooms.reduce(
+    (total, room) => total + noonGuests(room),
     0,
   );
 
@@ -88,37 +112,25 @@ export function BazarSlip({
               <th>রুম নং</th>
               <th>রাত</th>
               <th>দুপুর</th>
-              <th className={styles.guestCol}>গেস্ট ফুল</th>
-              <th className={styles.guestCol}>গেস্ট হাফ</th>
             </tr>
           </thead>
           <tbody>
             {rooms.map((room) => (
               <tr key={room.roomId} className={styles.roomRow}>
                 <td className={styles.roomNo}>{bn(room.roomNumber)}</td>
-                <td className={styles.mealCount}>{bn(room.nightCount)}</td>
-                <td className={styles.mealCount}>{bn(room.noonCount)}</td>
-                <td className={styles.guestCell}>
-                  {room.guestFullCount > 0 ? bn(room.guestFullCount) : "—"}
-                </td>
-                <td className={styles.guestCell}>
-                  {room.guestHalfCount > 0 ? bn(room.guestHalfCount) : "—"}
-                </td>
+                <MealCell members={room.nightCount} guests={nightGuests(room)} />
+                <MealCell members={room.noonCount} guests={noonGuests(room)} />
               </tr>
             ))}
             <tr className={styles.filler} aria-hidden>
               <td />
               <td />
               <td />
-              <td className={styles.guestCell} />
-              <td className={styles.guestCell} />
             </tr>
             <tr className={styles.grandTotal}>
               <td>মোট</td>
-              <td className={styles.mealCount}>{bn(totals.nightCount)}</td>
-              <td className={styles.mealCount}>{bn(totals.noonCount)}</td>
-              <td className={styles.guestCell}>{bn(grandGuestFull)}</td>
-              <td className={styles.guestCell}>{bn(grandGuestHalf)}</td>
+              <MealCell members={totals.nightCount} guests={grandNightGuests} />
+              <MealCell members={totals.noonCount} guests={grandNoonGuests} />
             </tr>
           </tbody>
         </table>

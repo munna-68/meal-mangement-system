@@ -123,17 +123,12 @@
   font-weight: 700;
 }
 
-/* Guests get their own columns rather than being folded into the meal count,
-   with a heavier rule grouping them away from the member figures. */
-.roomTable th.guestCol,
-.roomTable td.guestCell {
-  border-left: 2px solid #111111;
-  background: #fbfbfb;
-}
-
-.roomTable td.guestCell {
-  font-size: 15px;
-  font-weight: 600;
+/* Guests are noted beside the member count in red pen: "১+২G". A full guest
+   shows in both রাত and দুপুর; a half guest only in the meal they eat. */
+.guestMark {
+  color: #d00000;
+  font-weight: 700;
+  margin-left: 1px;
 }
 
 .roomTable tr.grandTotal td {

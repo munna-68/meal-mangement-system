@@ -69,7 +69,9 @@ export default async function MealsPage(props: PageProps<"/meals">) {
             status: state?.status ?? "OFF",
             sehri: state?.sehri ?? false,
             guestFull: state?.guestFullCount ?? 0,
-            guestHalf: state?.guestHalfCount ?? 0,
+            guestHalfNight:
+              (state?.guestHalfCount ?? 0) - (state?.guestHalfDayCount ?? 0),
+            guestHalfDay: state?.guestHalfDayCount ?? 0,
           };
         }),
     }))

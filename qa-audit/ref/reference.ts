@@ -33,7 +33,7 @@ export type DateKey = string; // YYYY-MM-DD
 export type MonthKey = string; // YYYY-MM
 
 export type MealStatus = "FULL" | "HALF_DAY" | "HALF_NIGHT" | "OFF";
-export type GuestType = "GUEST_FULL" | "GUEST_HALF";
+export type GuestType = "GUEST_FULL" | "GUEST_HALF" | "GUEST_HALF_DAY";
 
 export interface RefRateCard {
   id: string;

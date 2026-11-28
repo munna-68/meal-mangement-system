@@ -23,7 +23,12 @@ import {
 import { roundTaka, sum } from "./money";
 
 export type MealStatus = "FULL" | "HALF_DAY" | "HALF_NIGHT" | "OFF";
-export type GuestMealType = "GUEST_FULL" | "GUEST_HALF";
+/**
+ * `GUEST_HALF` is the original half-guest type and is read as a half *night*
+ * guest; `GUEST_HALF_DAY` is a half guest at noon. Both bill at the guest half
+ * rate — the split only says which meal the guest eats.
+ */
+export type GuestMealType = "GUEST_FULL" | "GUEST_HALF" | "GUEST_HALF_DAY";
 export type ExtraCategory =
   | "RECURRING_DAILY"
   | "ONE_OFF"
@@ -299,11 +304,30 @@ export function statusOnDate(
 export interface GuestCounts {
   /** Guests eating a full meal, hosted by this member. */
   full: number;
-  /** Guests eating a half meal, hosted by this member. */
+  /** Guests eating a half meal (noon + night), hosted by this member. */
   half: number;
+  /** The part of `half` eating at noon; the rest eat at night. */
+  halfDay: number;
 }
 
-const NO_GUESTS: GuestCounts = { full: 0, half: 0 };
+const NO_GUESTS: GuestCounts = { full: 0, half: 0, halfDay: 0 };
+
+/** Per-type counts while walking the timeline; `half` here is night only. */
+interface GuestTally {
+  full: number;
+  half: number;
+  halfDay: number;
+}
+
+function guestField(type: GuestMealType): keyof GuestTally {
+  if (type === "GUEST_FULL") return "full";
+  if (type === "GUEST_HALF_DAY") return "halfDay";
+  return "half";
+}
+
+function tallyToCounts(t: GuestTally): GuestCounts {
+  return { full: t.full, half: t.half + t.halfDay, halfDay: t.halfDay };
+}
 
 /**
  * Guest counts in force for every member on every day in [from, to].
@@ -367,17 +391,20 @@ export function resolveGuestTimeline(input: {
     // the day having no row at all.
     // Deliberately partial: a row records one type for one day, so saving two
     // full guests must not also clear somebody's three half guests.
-    const changeOn = new Map<DateKey, Partial<GuestCounts>>();
+    const changeOn = new Map<DateKey, Partial<GuestTally>>();
     for (const guest of list) {
       const entry = changeOn.get(guest.date) ?? {};
       const count = guest.count > 0 ? guest.count : 0;
-      if (guest.type === "GUEST_FULL") entry.full = count;
-      else entry.half = count;
+      entry[guestField(guest.type)] = count;
       changeOn.set(guest.date, entry);
     }
     const absoluteOn = (day: DateKey): GuestCounts => {
       const entry = changeOn.get(day);
-      return { full: entry?.full ?? 0, half: entry?.half ?? 0 };
+      return tallyToCounts({
+        full: entry?.full ?? 0,
+        half: entry?.half ?? 0,
+        halfDay: entry?.halfDay ?? 0,
+      });
     };
 
     const perDay = new Map<DateKey, GuestCounts>();
@@ -411,13 +438,10 @@ export function resolveGuestTimeline(input: {
         latest.set(guest.type, guest.date);
       }
     }
-    let full = 0;
-    let half = 0;
+    const tally: GuestTally = { full: 0, half: 0, halfDay: 0 };
     for (const guest of list) {
       if (guest.date !== latest.get(guest.type)) continue;
-      const count = guest.count > 0 ? guest.count : 0;
-      if (guest.type === "GUEST_FULL") full = count;
-      else half = count;
+      tally[guestField(guest.type)] = guest.count > 0 ? guest.count : 0;
     }
 
     // The walk begins at the boundary itself, never earlier: a day before it is
@@ -427,10 +451,11 @@ export function resolveGuestTimeline(input: {
     while (compare(walk, to) <= 0 && ++steps <= 4000) {
       const change = changeOn.get(walk);
       if (change) {
-        if (change.full !== undefined) full = change.full;
-        if (change.half !== undefined) half = change.half;
+        if (change.full !== undefined) tally.full = change.full;
+        if (change.half !== undefined) tally.half = change.half;
+        if (change.halfDay !== undefined) tally.halfDay = change.halfDay;
       }
-      if (compare(walk, from) >= 0) perDay.set(walk, { full, half });
+      if (compare(walk, from) >= 0) perDay.set(walk, tallyToCounts(tally));
       walk = addDays(walk, 1);
     }
 
@@ -664,6 +689,8 @@ export interface RoomDayRow {
   noonCount: number;
   guestFullCount: number;
   guestHalfCount: number;
+  /** Of `guestHalfCount`, the half guests eating at noon. */
+  guestHalfDayCount: number;
   guestCount: number;
   sehriCount: number;
   totalMeals: number;
@@ -703,6 +730,7 @@ export function roomBreakdownForDay(input: {
       noonCount: 0,
       guestFullCount: 0,
       guestHalfCount: 0,
+      guestHalfDayCount: 0,
       guestCount: 0,
       sehriCount: 0,
       totalMeals: 0,
@@ -748,6 +776,7 @@ export function roomBreakdownForDay(input: {
     if (!row) continue;
     row.guestFullCount += counts.full;
     row.guestHalfCount += counts.half;
+    row.guestHalfDayCount += counts.halfDay;
   }
 
   return [...rows.values()]
@@ -892,6 +921,8 @@ export interface MemberDayState {
   sehri: boolean;
   guestFullCount: number;
   guestHalfCount: number;
+  /** Of `guestHalfCount`, the half guests eating at noon. */
+  guestHalfDayCount: number;
   active: boolean;
 }
 
@@ -920,6 +951,7 @@ export function memberDayStates(input: {
       sehri,
       guestFullCount: 0,
       guestHalfCount: 0,
+      guestHalfDayCount: 0,
       active: isMemberActiveOn(member, date, today),
     });
   }
@@ -938,6 +970,7 @@ export function memberDayStates(input: {
     const counts = timeline.get(member.id)?.get(date) ?? NO_GUESTS;
     state.guestFullCount = counts.full;
     state.guestHalfCount = counts.half;
+    state.guestHalfDayCount = counts.halfDay;
   }
   return states;
 }
