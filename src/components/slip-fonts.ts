@@ -31,10 +31,20 @@ export const slipLetterFont = Kalam({
 export async function loadSlipFonts(): Promise<void> {
   if (typeof document === "undefined" || !document.fonts) return;
   const sample = "রুম ১২৩৪৫৬৭৮৯০ G";
-  await Promise.all([
-    document.fonts.load(`20px ${slipPrintFont.style.fontFamily}`, sample),
-    document.fonts.load(`20px ${slipHandFont.style.fontFamily}`, sample),
-    document.fonts.load(`700 20px ${slipLetterFont.style.fontFamily}`, "G"),
+  // Only the bundled face itself: next/font also lists a "… Fallback" face that
+  // points at local(Arial) / local(Times New Roman). Those do not exist on
+  // Android, and asking for them rejects with "A network error occurred.",
+  // which used to cancel the whole export on phones.
+  const primary = (family: string) => family.split(",")[0].trim();
+  const loads = [
+    document.fonts.load(`20px ${primary(slipPrintFont.style.fontFamily)}`, sample),
+    document.fonts.load(`20px ${primary(slipHandFont.style.fontFamily)}`, sample),
+    document.fonts.load(`700 20px ${primary(slipLetterFont.style.fontFamily)}`, "G"),
+  ];
+  // A font that will not load must never stop the slip being saved: wait at
+  // most a few seconds, ignore failures, and draw with whatever is there.
+  await Promise.race([
+    Promise.allSettled(loads).then(() => document.fonts.ready),
+    new Promise((resolve) => setTimeout(resolve, 4000)),
   ]);
-  await document.fonts.ready;
 }
