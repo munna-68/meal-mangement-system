@@ -94,6 +94,27 @@ export interface ExtraItemData {
   voided: boolean;
 }
 
+/**
+ * Whether an extra belongs in a day's bazar budget (the shopper's cash and the
+ * printed slip). Only the recurring daily Extra does. One-off, feast and other
+ * extras are month-pool costs: they are shared out at month end and never
+ * touch the day they happen to be dated on, whatever their stored
+ * `showInDailyBudget` flag says. Older rows may carry that flag; it is simply
+ * ignored for them, so no stored data has to change.
+ */
+export function countsInDailyBudget(
+  item: Pick<ExtraItemData, "category" | "showInDailyBudget" | "voided"> & {
+    sourceKey?: string | null;
+  },
+): boolean {
+  return (
+    item.category === "RECURRING_DAILY" &&
+    item.showInDailyBudget &&
+    !item.voided &&
+    !(typeof item.sourceKey === "string" && item.sourceKey.startsWith("auto:manager-fee:"))
+  );
+}
+
 export interface UtilityBillData {
   month: MonthKey;
   type: UtilityType;
@@ -611,12 +632,7 @@ export function computeDayTotals(input: DayTotalsInput): DayTotals {
   }
 
   const dailyExtras = extras.filter(
-    (item) =>
-      item.date === date &&
-      item.showInDailyBudget &&
-      !item.voided &&
-      item.category !== "MANAGER_FEE" &&
-      !("sourceKey" in item && typeof (item as { sourceKey?: string }).sourceKey === "string" && (item as { sourceKey?: string }).sourceKey?.startsWith("auto:manager-fee:")),
+    (item) => item.date === date && countsInDailyBudget(item),
   );
   const extraAmount = sum(dailyExtras.map((item) => item.amount));
 

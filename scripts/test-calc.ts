@@ -3375,6 +3375,27 @@ section("Guest meals carry forward when the mess asks them to");
   }
 }
 
+section("Manual extras never reach the day's bazar budget");
+{
+  // A one-off logged with the old "show in daily budget" flag still set must
+  // stay in the month pool only: the day budget and slip are unchanged by it.
+  const flagged: ExtraItemData[] = [
+    { id: "rec", date: "2025-03-05", label: "Daily Extra", amount: 300, category: "RECURRING_DAILY", showInDailyBudget: true, voided: false },
+    { id: "one", date: "2025-03-05", label: "Meeting", amount: 2000, category: "ONE_OFF", showInDailyBudget: true, voided: false },
+    { id: "feast", date: "2025-03-05", label: "Feast", amount: 900, category: "FEAST", showInDailyBudget: true, voided: false },
+  ];
+  const day = computeDayTotals({
+    date: "2025-03-05", members: MEMBERS, changes: [], guestMeals: [],
+    extras: flagged, rateCard: RATE_CARD, today: "2025-03-31",
+  });
+  check("only the recurring daily Extra is in the day budget", day.extraAmount, 300);
+  check("slip lists only the recurring row", day.extraItems.map((i) => i.id), ["rec"]);
+  const pool = extraPoolForRange({
+    extras: flagged, from: "2025-03-01", to: "2025-03-31", activeMemberIds: ["m1"],
+  });
+  check("the one-offs still land in the month pool", pool.total, 3200);
+}
+
 // ---------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------

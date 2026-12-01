@@ -5,6 +5,7 @@ import { DateNav } from "@/components/date-nav";
 import { PageHeader, Stat } from "@/components/page-header";
 import {
   computeDayTotals,
+  countsInDailyBudget,
   managerFeeDeduction,
   mealChargeGate,
   rateCardFor,
@@ -91,7 +92,7 @@ export default async function TodayPage(props: PageProps<"/today">) {
 
   const dayExtras = snapshot.extras.filter((item) => item.date === date);
   const budgetExtraAmount = dayExtras
-    .filter((item) => item.showInDailyBudget && !item.voided)
+    .filter(countsInDailyBudget)
     .reduce((total, item) => total + item.amount, 0);
 
   const hasAutoRows = dayExtras.some((item) => item.isAuto);

@@ -642,6 +642,7 @@ export function refDayBudget(
     .filter(
       (e) =>
         e.date === input.date &&
+        e.category === "RECURRING_DAILY" &&
         e.showInDailyBudget &&
         !e.voided &&
         !managerFeeExcluded(e),

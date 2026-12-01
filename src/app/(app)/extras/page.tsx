@@ -5,6 +5,7 @@ import {
   apportionKhala,
   computeMonth,
   computeMonthlyFixedExtraSummary,
+  countsInDailyBudget,
   isMemberActiveInRange,
   rateCardFor,
   type MonthlyFixedExtraSummary,
@@ -227,7 +228,7 @@ export default async function ExtrasPage() {
   const currentPool = poolSummaries[0];
 
   const todayBudget = safeExtras
-    .filter((item) => item.date === today && item.showInDailyBudget && !item.voided)
+    .filter((item) => item.date === today && countsInDailyBudget(item))
     .reduce((total, item) => total + item.amount, 0);
 
   return (

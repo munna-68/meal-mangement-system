@@ -1,4 +1,5 @@
 import styles from "./bazar-slip.module.css";
+import { slipHandFont, slipLetterFont, slipPrintFont } from "./slip-fonts";
 
 import type { DayTotals, RoomDayRow } from "@/lib/calc";
 import {
@@ -6,7 +7,6 @@ import {
   toBengaliDigits,
   type DateKey,
 } from "@/lib/dates";
-import { formatTakaBengali } from "@/lib/money";
 
 export interface BazarSlipProps {
   hostelName: string;
@@ -25,6 +25,12 @@ export interface BazarSlipProps {
 
 const bn = toBengaliDigits;
 
+/** A taka figure as it would be written in by hand: no symbol, no commas. */
+function money(amount: number): string {
+  const sign = amount < 0 ? "−" : "";
+  return `${sign}${bn(Math.abs(Math.round(amount)))}`;
+}
+
 /** Guests eating at night: full guests plus half-night guests. */
 function nightGuests(
   row: Pick<RoomDayRow, "guestFullCount" | "guestHalfCount" | "guestHalfDayCount">,
@@ -37,26 +43,75 @@ function noonGuests(row: Pick<RoomDayRow, "guestFullCount" | "guestHalfDayCount"
   return row.guestFullCount + row.guestHalfDayCount;
 }
 
-/** A meal count with the guests noted in red pen, e.g. "১+২G". */
+/** Something written in on the form, in pen. */
+function Hand({
+  children,
+  red = false,
+  className = "",
+}: {
+  children: React.ReactNode;
+  red?: boolean;
+  className?: string;
+}) {
+  return (
+    <span className={`${styles.hand} ${red ? styles.redPen : ""} ${className}`}>
+      {children}
+    </span>
+  );
+}
+
+/** A room's meal count written in, its guests added in red pen: "২+১G". */
 function MealCell({ members, guests }: { members: number; guests: number }) {
   return (
-    <td className={styles.mealCount}>
-      {bn(members)}
+    <td className={styles.mealCell}>
+      <Hand className={members === 0 && guests === 0 ? styles.zero : ""}>
+        {bn(members)}
+      </Hand>
       {guests > 0 ? (
-        <span className={styles.guestMark}>+{bn(guests)}G</span>
+        <Hand red>
+          +{bn(guests)}
+          <span className={`${styles.guestLetter} ${slipLetterFont.className}`}>G</span>
+        </Hand>
       ) : null}
     </td>
   );
 }
 
+function MoneyRow({
+  label,
+  count,
+  rate,
+  amount,
+  red = false,
+}: {
+  label: string;
+  count?: number;
+  rate?: number;
+  amount: number | string;
+  red?: boolean;
+}) {
+  return (
+    <tr>
+      <td className={styles.moneyLabel}>{label}</td>
+      <td className={styles.moneyFormula}>
+        {count !== undefined ? <Hand red={red}>{bn(count)}</Hand> : null}
+        {rate !== undefined ? <span className={styles.rate}> ×{bn(rate)}</span> : null}
+      </td>
+      <td className={styles.moneyAmount}>
+        <Hand red={red}>{typeof amount === "number" ? money(amount) : amount}</Hand>
+      </td>
+    </tr>
+  );
+}
+
 /**
- * The daily bazar slip, laid out to match the mess's paper form: the room grid
- * on the left (রাত / দুপুর per room, guests noted as "২+১") and the money box on
- * the right. There is deliberately no menu section.
+ * The daily bazar slip, drawn like the mess's printed paper form and filled in
+ * as if by pen: the form's own text is in a print face, every figure in a hand
+ * face (guests and deductions in red pen). The room grid is on the left and
+ * the money box on the right. It is narrow and tall so the exported image fits
+ * a phone screen, so the hostel header and the menu box are left off.
  */
 export function BazarSlip({
-  hostelName,
-  address,
   date,
   dutyRoomNumbers,
   khalaDidShopping,
@@ -68,40 +123,42 @@ export function BazarSlip({
   changeReturned,
   ramadanMode,
 }: BazarSlipProps) {
-  const dutyLabel =
-    dutyRoomNumbers.length > 0
-      ? dutyRoomNumbers.map((room) => `রুম ${bn(room)}`).join(" + ")
-      : "নির্ধারিত হয়নি";
-
   const showSehri = ramadanMode && totals.sehriCount > 0;
   const rate = totals.rateCard;
-  const grandNightGuests = rooms.reduce(
-    (total, room) => total + nightGuests(room),
-    0,
-  );
-  const grandNoonGuests = rooms.reduce(
-    (total, room) => total + noonGuests(room),
-    0,
-  );
+  // মোট is one number per meal: members and guests together.
+  const nightTotal =
+    totals.nightCount + rooms.reduce((total, room) => total + nightGuests(room), 0);
+  const noonTotal =
+    totals.noonCount + rooms.reduce((total, room) => total + noonGuests(room), 0);
+  const extraTotal = totals.extraItems
+    .filter((item) => item.category !== "MANAGER_FEE")
+    .reduce((total, item) => total + item.amount, 0);
 
   return (
-    <div className={styles.slip} lang="bn">
-      <div className={styles.header}>
-        <div className={styles.hostel}>{hostelName}</div>
-        <div className={styles.address}>{address}</div>
-        <div className={styles.title}>মিলের হিসাব</div>
-      </div>
-
+    <div
+      className={`${styles.slip} ${slipPrintFont.className}`}
+      style={
+        {
+          "--slip-hand": slipHandFont.style.fontFamily,
+        } as React.CSSProperties
+      }
+      lang="bn"
+    >
       <div className={styles.metaRow}>
         <span>
           তারিখ:{" "}
-          <span className={styles.metaStrong}>
-            {formatBengaliNumericDate(date)}
+          <span className={styles.blank}>
+            <Hand>{formatBengaliNumericDate(date)}</Hand>
           </span>
         </span>
         <span>
           বাজারকারী রুম নং:{" "}
-          <span className={styles.metaStrong}>{dutyLabel}</span>
+          <span className={styles.blank}>
+            <Hand>{dutyRoomNumbers.map((room) => bn(room)).join(" + ")}</Hand>
+            {khalaDidShopping ? (
+              <Hand red>{dutyRoomNumbers.length > 0 ? " · " : ""}খালা</Hand>
+            ) : null}
+          </span>
         </span>
       </div>
 
@@ -116,188 +173,119 @@ export function BazarSlip({
           </thead>
           <tbody>
             {rooms.map((room) => (
-              <tr key={room.roomId} className={styles.roomRow}>
+              <tr key={room.roomId}>
                 <td className={styles.roomNo}>{bn(room.roomNumber)}</td>
                 <MealCell members={room.nightCount} guests={nightGuests(room)} />
                 <MealCell members={room.noonCount} guests={noonGuests(room)} />
               </tr>
             ))}
-            <tr className={styles.filler} aria-hidden>
-              <td />
-              <td />
-              <td />
-            </tr>
-            <tr className={styles.grandTotal}>
-              <td>মোট</td>
-              <MealCell members={totals.nightCount} guests={grandNightGuests} />
-              <MealCell members={totals.noonCount} guests={grandNoonGuests} />
+            <tr className={styles.totalRow}>
+              <td className={styles.roomNo}>মোট</td>
+              <td className={styles.mealCell}>
+                <Hand>{bn(nightTotal)}</Hand>
+              </td>
+              <td className={styles.mealCell}>
+                <Hand>{bn(noonTotal)}</Hand>
+              </td>
             </tr>
           </tbody>
         </table>
 
-        <div className={styles.moneyCol}>
-          <div className={styles.moneyBox}>
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>ফুল মিল</span>
-              <span className={styles.moneyFormula}>
-                {bn(totals.fullCount)} × {bn(rate?.fullMealRate ?? 0)} =
-              </span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(totals.fullAmount)}
-              </span>
-            </div>
-
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>হাফ মিল</span>
-              <span className={styles.moneyFormula}>
-                {bn(totals.halfCount)} × {bn(rate?.halfMealRate ?? 0)} =
-              </span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(totals.halfAmount)}
-              </span>
-            </div>
-
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>গেস্ট ফুল মিল</span>
-              <span className={styles.moneyFormula}>
-                {bn(totals.guestFullCount)} × {bn(rate?.guestFullRate ?? 0)} =
-              </span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(totals.guestFullAmount)}
-              </span>
-            </div>
-
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>গেস্ট হাফ</span>
-              <span className={styles.moneyFormula}>
-                {bn(totals.guestHalfCount)} × {bn(rate?.guestHalfRate ?? 0)} =
-              </span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(totals.guestHalfAmount)}
-              </span>
-            </div>
-
+        <table className={styles.moneyTable}>
+          <tbody>
+            <MoneyRow
+              label="ফুল মিল"
+              count={totals.fullCount}
+              rate={rate?.fullMealRate ?? 0}
+              amount={totals.fullAmount}
+            />
+            <MoneyRow
+              label="হাফ মিল"
+              count={totals.halfCount}
+              rate={rate?.halfMealRate ?? 0}
+              amount={totals.halfAmount}
+            />
+            <MoneyRow
+              label="গেস্ট ফুল মিল"
+              count={totals.guestFullCount}
+              rate={rate?.guestFullRate ?? 0}
+              amount={totals.guestFullAmount}
+            />
+            <MoneyRow
+              label="গেস্ট হাফ"
+              count={totals.guestHalfCount}
+              rate={rate?.guestHalfRate ?? 0}
+              amount={totals.guestHalfAmount}
+            />
             {totals.guestDeductionAmount > 0 ? (
-              <div className={`${styles.moneyRow} ${styles.deductionRow}`}>
-                <span className={styles.moneyLabel}>
-                  অতিথির খাবারে
-                  <br />
-                  ৫ টাকা
-                </span>
-                <span className={styles.moneyFormula}>
-                  {bn(totals.guestFullCount + totals.guestHalfCount)} × {bn(5)} =
-                </span>
-                <span className={styles.moneyAmount}>
-                  −{formatTakaBengali(totals.guestDeductionAmount)}
-                </span>
-              </div>
+              <MoneyRow
+                label="অতিথির খাবারে ৫ টাকা"
+                count={totals.guestFullCount + totals.guestHalfCount}
+                rate={5}
+                amount={-totals.guestDeductionAmount}
+                red
+              />
             ) : null}
-
             {showSehri ? (
-              <div className={styles.moneyRow}>
-                <span className={styles.moneyLabel}>সেহরি</span>
-                <span className={styles.moneyFormula}>
-                  {bn(totals.sehriCount)} × {bn(rate?.sehriRate ?? 0)} =
-                </span>
-                <span className={styles.moneyAmount}>
-                  {formatTakaBengali(totals.sehriAmount)}
-                </span>
-              </div>
+              <MoneyRow
+                label="সেহরি"
+                count={totals.sehriCount}
+                rate={rate?.sehriRate ?? 0}
+                amount={totals.sehriAmount}
+              />
             ) : null}
-
-            <div className={styles.moneyDivider} />
-
-            {totals.extraItems.filter((i) => i.category !== "MANAGER_FEE").length > 0 ? (
-              totals.extraItems
-                .filter((i) => i.category !== "MANAGER_FEE")
-                .map((item) => (
-                  <div className={styles.moneyRow} key={item.id}>
-                    <span className={styles.moneyLabel}>
-                      {item.category === "RECURRING_DAILY"
-                        ? "দৈনিক অতিরিক্ত"
-                        : item.label}
-                    </span>
-                    <span className={styles.moneyFormula} />
-                    <span className={styles.moneyAmount}>
-                      +{formatTakaBengali(item.amount)}
-                    </span>
-                  </div>
-                ))
-            ) : (
-              <div className={styles.moneyRow}>
-                <span className={styles.moneyLabel}>অতিরিক্ত</span>
-                <span className={styles.moneyFormula} />
-                <span className={styles.moneyAmount}>
-                  +{formatTakaBengali(0)}
-                </span>
-              </div>
-            )}
-
+            <MoneyRow label="অতিরিক্ত" amount={`+${money(extraTotal)}`} />
             {totals.managerFeeAmount > 0 ? (
-              <div className={`${styles.moneyRow} ${styles.deductionRow}`}>
-                <span className={styles.moneyLabel}>ম্যানেজার ফি</span>
-                <span className={styles.moneyFormula} />
-                <span className={styles.moneyAmount}>
-                  −{formatTakaBengali(totals.managerFeeAmount)}
-                </span>
-              </div>
+              <MoneyRow
+                label="ম্যানেজার ফি"
+                amount={-totals.managerFeeAmount}
+                red
+              />
             ) : null}
-
             {totals.deductionAmount > 0 ? (
-              <div className={`${styles.moneyRow} ${styles.deductionRow}`}>
-                <span className={styles.moneyLabel}>
-                  বাদ
-                  {deductionReason ? ` — ${deductionReason}` : ""}
-                </span>
-                <span className={styles.moneyFormula} />
-                <span className={styles.moneyAmount}>
-                  −{formatTakaBengali(totals.deductionAmount)}
-                </span>
-              </div>
+              <MoneyRow
+                label={`বাদ${deductionReason ? ` (${deductionReason})` : ""}`}
+                amount={-totals.deductionAmount}
+                red
+              />
             ) : null}
-
-            <div className={`${styles.moneyRow} ${styles.moneyTotal}`}>
-              <span className={styles.moneyLabel}>মোট টাকা =</span>
-              <span className={styles.moneyFormula} />
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(totals.totalBudget)}
-              </span>
-            </div>
-          </div>
-
-          <div className={styles.cashBox}>
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>লক্ষ্য বাজেট</span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(actualExpense)}
-              </span>
-            </div>
-
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>প্রদত্ত টাকা</span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(advanceGiven)}
-              </span>
-            </div>
-
-            <div className={styles.moneyRow}>
-              <span className={styles.moneyLabel}>ফেরত টাকা</span>
-              <span className={styles.moneyAmount}>
-                {formatTakaBengali(changeReturned)}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {khalaDidShopping ? (
-        <div className={styles.footerNote}>
-          <span className={styles.khalaNote}>খালা বাজার করেছে।</span>
-        </div>
-      ) : null}
-
-      <div className={styles.footerNote}>
-        বাজেট নির্ধারিত রেট অনুযায়ী — প্রকৃত খরচ আলাদাভাবে হিসাব করা হয়।
+            <tr className={`${styles.sumRow} ${styles.keyRow}`}>
+              <td className={styles.moneyLabel} colSpan={2}>
+                মোট টাকা =
+              </td>
+              <td className={styles.moneyAmount}>
+                <Hand>{money(totals.totalBudget)}</Hand>
+              </td>
+            </tr>
+            <tr className={styles.gapRow}>
+              <td colSpan={3} />
+            </tr>
+            <tr className={styles.keyRow}>
+              <td className={styles.moneyLabel} colSpan={2}>
+                বাজার খরচ =
+              </td>
+              <td className={styles.moneyAmount}>
+                <Hand>{money(actualExpense)}</Hand>
+              </td>
+            </tr>
+            <tr className={styles.keyRow}>
+              <td className={styles.moneyLabel} colSpan={2}>
+                প্রদত্ত টাকা =
+              </td>
+              <td className={styles.moneyAmount}>
+                <Hand>{money(advanceGiven)}</Hand>
+              </td>
+            </tr>
+            <tr className={styles.keyRow}>
+              <td className={styles.moneyLabel} colSpan={2}>
+                ফেরত টাকা =
+              </td>
+              <td className={styles.moneyAmount}>
+                <Hand red={changeReturned < 0}>{money(changeReturned)}</Hand>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   );

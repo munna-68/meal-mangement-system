@@ -16,7 +16,7 @@ import { cn } from "cn";
 import { BazarSlip } from "@/components/bazar-slip";
 import { useAction } from "@/components/use-action";
 import { MealStatusLegend } from "@/components/meal-status";
-import { PdfButton } from "@/components/pdf-button";
+import { SlipImageButton } from "@/components/slip-image-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +24,11 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { ActionResult } from "@/lib/action-result";
 import type { DayTotals, ExtraCategory, RoomDayRow } from "@/lib/calc";
-import { EXTRA_CATEGORY_LABELS, managerFeeDeduction } from "@/lib/calc";
+import {
+  countsInDailyBudget,
+  EXTRA_CATEGORY_LABELS,
+  managerFeeDeduction,
+} from "@/lib/calc";
 import { todayKey } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 import {
@@ -98,9 +102,10 @@ export function BazarWorkspace({
   const [deduction, setDeduction] = useState(initial.deductionAmount);
   const [reason, setReason] = useState(initial.deductionReason);
   const [advance, setAdvance] = useState(initial.advanceGiven);
+  const [photoLook, setPhotoLook] = useState(true);
 
   const budgetExtras = optimisticExtras.filter(
-    (item) => item.date === date && item.showInDailyBudget && !item.voided,
+    (item) => item.date === date && countsInDailyBudget(item),
   );
   const extraAmount = budgetExtras.reduce(
     (total, item) => total + item.amount,
@@ -356,10 +361,11 @@ export function BazarWorkspace({
 
           {extras
             .filter((item) => item.date === date)
+            // Only the recurring daily Extra belongs to a day's bazar. Manual
+            // extras (one-off, feast, other) live in the month pool and are
+            // managed on the Extras page, so they are not listed here.
             .filter(
-              (item) =>
-                item.category !== "MANAGER_FEE" &&
-                (item.isAuto || item.category !== "RECURRING_DAILY"),
+              (item) => item.isAuto && item.category === "RECURRING_DAILY",
             )
             .map((item) => (
               <div
@@ -579,31 +585,31 @@ export function BazarWorkspace({
               </>
             )}
           </Button>
-          <PdfButton
+          <SlipImageButton
             targetId="bazar-slip"
-            fileName={`bazar-slip-${date}.pdf`}
-            label={
-              isConfirmed ? "Download PDF slip" : "Confirm & download slip"
-            }
-            format="a4"
-            orientation="portrait"
+            fileBase={`bazar-slip-${date}`}
+            label={isConfirmed ? "Save slip image" : "Confirm & save image"}
+            photo={photoLook}
             size="lg"
             className="h-11 w-full sm:h-9 sm:w-auto"
             beforeExport={isFuture ? undefined : confirmThenExport}
             variant="outline"
           />
-          <PdfButton
+          <SlipImageButton
             targetId="bazar-slip"
-            fileName={`bazar-slip-${date}.pdf`}
-            label={isConfirmed ? "Share slip" : "Confirm & share slip"}
-            format="a4"
-            orientation="portrait"
+            fileBase={`bazar-slip-${date}`}
+            label={isConfirmed ? "Share slip image" : "Confirm & share image"}
+            photo={photoLook}
             mode="share"
             variant="outline"
             size="lg"
-            className="hidden sm:inline-flex"
+            className="h-11 w-full sm:h-9 sm:w-auto"
             beforeExport={isFuture ? undefined : confirmThenExport}
           />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Switch checked={photoLook} onCheckedChange={setPhotoLook} />
+            Phone-photo look
+          </label>
         </div>
         {isConfirmed && !isFuture ? (
           <Button
@@ -683,7 +689,7 @@ export function BazarWorkspace({
         </div>
       </section>
 
-      {/* Rendered off-screen so it can be rasterised into the PDF. */}
+      {/* Rendered off-screen so it can be rasterised into the slip image. */}
       <div
         aria-hidden
         style={{

@@ -15,7 +15,6 @@ import { useAction } from "@/components/use-action";
 import { useIdempotencyKey } from "@/components/use-idempotency-key";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -132,7 +131,6 @@ export function ExtrasClient({
   const [label, setLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState<ExtraCategory>("ONE_OFF");
-  const [showInDailyBudget, setShowInDailyBudget] = useState(false);
 
   const [summaryMonth, setSummaryMonth] = useState(months[0] ?? "");
   const [itemFilter, setItemFilter] = useState<
@@ -489,7 +487,7 @@ export function ExtrasClient({
                     label,
                     amount,
                     category,
-                    showInDailyBudget,
+                    showInDailyBudget: false,
                     idempotencyKey: idempotency.current(),
                   }),
                 {
@@ -497,7 +495,6 @@ export function ExtrasClient({
                     idempotency.reset();
                     setLabel("");
                     setAmount("");
-                    setShowInDailyBudget(false);
                   },
                 },
               )
@@ -506,16 +503,11 @@ export function ExtrasClient({
             Add extra
           </Button>
         </div>
-        <label className="flex items-center gap-2 border-t px-4 py-3 text-sm">
-          <Checkbox
-            checked={showInDailyBudget}
-            onCheckedChange={(checked) => setShowInDailyBudget(checked === true)}
-          />
-          Also show this in that day&rsquo;s bazar budget
-          <span className="text-xs text-muted-foreground">
-            (a meeting cost logged after the fact usually should not)
-          </span>
-        </label>
+        <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+          Extras go to the month pool and are shared out at month end. They are
+          never added to a day&rsquo;s bazar budget or slip &mdash; only the
+          recurring daily Extra is.
+        </p>
       </section>
 
       <section className="rounded-xl border bg-card shadow-sm">
@@ -626,7 +618,7 @@ export function ExtrasClient({
                       <Badge variant="outline" className="border-red-300 text-red-700">
                         turned off
                       </Badge>
-                    ) : item.showInDailyBudget ? (
+                    ) : item.isAuto && item.showInDailyBudget ? (
                       <CheckIcon className="mx-auto size-4 text-emerald-600" />
                     ) : (
                       <XIcon className="mx-auto size-4 text-muted-foreground" />
